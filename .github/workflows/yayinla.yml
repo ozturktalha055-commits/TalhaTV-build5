@@ -1,0 +1,47 @@
+name: Talha TV yayinla
+on:
+  push:
+    paths: [surum.json]
+permissions:
+  contents: write
+concurrency:
+  group: yayin
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Hazirla
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::KEYSTORE_B64 sirri eklenmemis"; exit 1; fi
+          unzip -q proje.zip -d src
+          KOK=$(dirname "$(find src -name settings.gradle | head -n1)")
+          mkdir -p "$KOK/signing"
+          echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$KOK/signing/debug.keystore"
+          keytool -list -keystore "$KOK/signing/debug.keystore" -storepass android -alias androiddebugkey
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/config.json" > "$KOK/app/src/main/assets/remote.txt"
+          echo "KOK=$KOK" >> "$GITHUB_ENV"
+          echo "CODE=$(jq -r .code surum.json)" >> "$GITHUB_ENV"
+          echo "AD=$(jq -r .name surum.json | tr -cd 'A-Za-z0-9._-')" >> "$GITHUB_ENV"
+      - name: Derle
+        run: gradle -p "$KOK" assembleDebug -PverCode="$CODE" -PverName="$AD" --no-daemon --stacktrace
+      - name: Yayinla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$KOK/app/build/outputs/apk/debug/app-debug.apk" TalhaTV.apk
+          jq --arg apk "https://github.com/$GITHUB_REPOSITORY/releases/download/v$CODE/TalhaTV.apk" \
+             '{update: (. + {apk: $apk})}' surum.json > config.json
+          gh release create "v$CODE" TalhaTV.apk config.json --title "Talha TV $AD" --notes "$(jq -r .notes surum.json)" --latest
