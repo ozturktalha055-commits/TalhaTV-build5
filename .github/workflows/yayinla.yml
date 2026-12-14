@@ -1,7 +1,7 @@
 name: Talha TV yayinla
 on:
   push:
-    paths: [surum.json, .github/workflows/yayinla.yml]
+    paths: [surum.json, .github/workflows/yayinla.yml, proje.zip]
   workflow_dispatch:
 permissions:
   contents: write
@@ -37,6 +37,7 @@ jobs:
             rm -f "$KOK/signing/debug.keystore"
             echo "::warning::KEYSTORE_B64 eksik veya gecersiz; APK gecici GitHub Actions debug anahtariyla imzalanacak. Kalici guncelleme imzasi icin Settings > Secrets and variables > Actions bolumune android sifreli androiddebugkey anahtarinin Base64 degerini KEYSTORE_B64 olarak ekleyin."
           fi
+          mkdir -p "$KOK/app/src/main/assets"
           echo "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/config.json" > "$KOK/app/src/main/assets/remote.txt"
           echo "KOK=$KOK" >> "$GITHUB_ENV"
           echo "CODE=$(jq -r .code surum.json)" >> "$GITHUB_ENV"
