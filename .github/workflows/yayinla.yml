@@ -1,7 +1,8 @@
 name: Talha TV yayinla
 on:
   push:
-    paths: [surum.json]
+    paths: [surum.json, .github/workflows/yayinla.yml]
+  workflow_dispatch:
 permissions:
   contents: write
 concurrency:
@@ -25,12 +26,17 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then echo "::error::KEYSTORE_B64 sirri eklenmemis"; exit 1; fi
-          unzip -q proje.zip -d src
+          # -o avoids unzip's interactive overwrite prompt when the workspace
+          # already contains files from a previous preparation attempt.
+          unzip -oq proje.zip -d src
           KOK=$(dirname "$(find src -name settings.gradle | head -n1)")
           mkdir -p "$KOK/signing"
-          echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$KOK/signing/debug.keystore"
-          keytool -list -keystore "$KOK/signing/debug.keystore" -storepass android -alias androiddebugkey
+          if [ -n "$KEYSTORE_B64" ] && printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$KOK/signing/debug.keystore" && keytool -list -keystore "$KOK/signing/debug.keystore" -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            echo "Sabit APK imzalama anahtari hazir."
+          else
+            rm -f "$KOK/signing/debug.keystore"
+            echo "::warning::KEYSTORE_B64 eksik veya gecersiz; APK gecici GitHub Actions debug anahtariyla imzalanacak. Kalici guncelleme imzasi icin Settings > Secrets and variables > Actions bolumune android sifreli androiddebugkey anahtarinin Base64 degerini KEYSTORE_B64 olarak ekleyin."
+          fi
           echo "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/config.json" > "$KOK/app/src/main/assets/remote.txt"
           echo "KOK=$KOK" >> "$GITHUB_ENV"
           echo "CODE=$(jq -r .code surum.json)" >> "$GITHUB_ENV"
